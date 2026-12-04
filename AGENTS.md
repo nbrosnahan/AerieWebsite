@@ -37,6 +37,9 @@ make clean
 # Verify every post lives at content/posts/YYYY/YYYY-MM-DD-<slug> (runs inside preflight)
 make check-post-names
 
+# Scaffold a translation of an English post (draft: true, sibling file)
+make translate-post POST=content/posts/2025/2025-04-23-ai-2027.md TO=fr
+
 # Pre-merge gate: clean + check-post-names + build-site (skip with SKIP_PREFLIGHT=1)
 make preflight
 ```
@@ -48,9 +51,41 @@ builds with `hugo --gc --minify`, so drafts stay unpublished on the live site.
 `make run-site` previews it locally since drafts are rendered; the post stays out of the production build until
 `draft: true` is flipped to `false` in its frontmatter; deploying is a push to `main`.
 
+**Translating a post.** The site is multilingual: English (the default, at the root) plus French `fr`, German `de`,
+Spanish `es`, and Simplified Chinese `zh-hans`, each under its own prefix (`/fr/`, `/de/`, `/es/`, `/zh-hans/`).
+Translations are written by hand, over time, starting with new posts; nothing is machine-translated, and `about.md` and
+`photography.md` are deliberately untranslated. To add one, run `make translate-post POST=<English post path> TO=<code>`
+(a bundle directory works as `POST` too; the variable is `TO` because `LANG` is the locale environment variable). It
+copies the English file to a sibling — `YYYY-MM-DD-<slug>.<lang>.md` for a flat post, `index.<lang>.md` inside a bundle
+— and forces `draft: true`; then translate `title:`, `description:` and the body, and flip `draft` to `false` when done.
+What stays English, on purpose:
+
+- **`slug:`** — a translation keeps the English slug, so `ai-2027` serves `/fr/posts/ai-2027/`. (Hugo links the two
+  files as translations by their shared filename; the matching slug is what makes the URLs line up.)
+- **`tags:` and `categories:`** — term names are not translated, so `/fr/tags/ai/` is the French listing for the `AI`
+  tag. (Only the section pages, `Tags` and `Categories`, have translated titles.)
+- **`date:`** — copy it unchanged; it orders the translation among the language's posts.
+
+The description convention applies per language: a short fragment in that language, no terminal period, no URLs. An
+untranslated post simply does not appear in another language's listings, which is accepted. Congo renders the language
+switcher (in the footer, only on pages that have a translation) and the `<link rel="alternate" hreflang>` tags on its own,
+and its sitemap template adds the `xhtml:link` alternates — nothing local is needed for either.
+`make check-post-names` accepts a language suffix only for a language that has a `config/_default/languages.<lang>.toml`
+(other than the default) and requires the English original beside every translation, so `.fe.md` or an orphan fails.
+Hugo itself would not object to `x.fe.md`: it reads `x.fe` as the name, so the file would build as an extra English post
+at the original's URL, which is why the check exists.
+
+**All four languages are deliberately enabled while mostly empty.** Until translations accumulate, each non-English
+site is thin: section pages, tag listings for translated posts only, and a homepage with no recent articles. The owner
+accepted that in exchange for being able to preview and publish a translation the moment it exists. The alternative is
+`disabled = true` in that language's `languages.<lang>.toml`, which drops the language from the build and the switcher
+but also loses local preview of it; use it if a thin language ever becomes a problem.
+
 **Post filenames and URLs.** Posts are filed at `content/posts/YYYY/YYYY-MM-DD-<slug>.md` (or the bundle directory
 `content/posts/YYYY/YYYY-MM-DD-<slug>/`) — a year directory, on-disk only, containing files that still carry the full
-dated prefix, matching the convention already used in `content/ideas/`. Both the year directory and the date prefix are
+dated prefix, matching the convention already used in `content/ideas/`. A dot in a post filename is only allowed
+before a language suffix (`<slug>.<lang>.md`, `index.<lang>.md`); `make check-post-names` rejects any other dot, since
+Hugo would read it as part of a translation key. Both the year directory and the date prefix are
 **filing only — neither reaches the URL**: each post carries an explicit `slug:` field, and that is what Hugo publishes
 at. `content/posts/2025/2025-04-23-ai-2027.md` serves `/posts/ai-2027/`.
 
@@ -68,8 +103,9 @@ This split is deliberate and every part of it is load-bearing:
   it, `slug:` would only ever set the last path segment, and every post would publish one level deeper, at
   `/posts/<YYYY>/<slug>/`.
 - **Never put an `_index.md` inside a year directory** — see the same warning below. It promotes that directory to a
-  real Hugo section and is the one mistake `make check-post-names` checks for explicitly, since nothing else would catch
-  it.
+  real Hugo section and is the first thing `make check-post-names` checks for explicitly, since nothing else would catch
+  it. (The same check also rejects unconfigured language suffixes, orphan translations, and stray dots in post
+  filenames; the `_index.<lang>.md` form is rejected in a year directory too.)
 
 `make new-post TITLE=<slug>` handles the year directory and the date prefix for you: pass an undated slug and it creates
 `posts/$(date +%Y)/$(date +%F)-<slug>.md` (`hugo new` creates the intermediate year directory on its own), with
@@ -127,7 +163,7 @@ locally is configuration and the one supported theme-extension point:
 
 | File | Purpose |
 | ------ | --------- |
-| `Makefile` | Primary task interface: `run-site`, `build-site`, `new-post` (files `TITLE` under today's year directory with today's date prefix), `check-post-names` (validates the `content/posts/YYYY/YYYY-MM-DD-<slug>` layout, dotfiles exempt), `lint-markdown` / `lint-markdown-fix` (content Markdown plus root-level `*.md`), `clean`, `preflight`, `help` |
+| `Makefile` | Primary task interface: `run-site`, `build-site`, `new-post` (files `TITLE` under today's year directory with today's date prefix), `translate-post` (`POST=<path> TO=<code>`: copies an English post to its `<lang>` sibling as a draft), `check-post-names` (validates the `content/posts/YYYY/YYYY-MM-DD-<slug>` layout, dotfiles exempt, language suffixes limited to configured languages, no orphan translations), `lint-markdown` / `lint-markdown-fix` (content Markdown plus root-level `*.md`), `clean`, `preflight`, `help` |
 | `go.mod` / `go.sum` | Pin the Congo theme as a Hugo Module at the upstream release tag `v2.14.0` — see Theme Management below |
 | `LICENSE` | Proprietary, all-rights-reserved — not Apache 2.0. The written content is the asset here, not open-source code, so this repo deliberately departs from this org's usual public-repo licensing default |
 | `config/_default/` | **All site configuration.** Congo expects its config split across this directory rather than a single root `hugo.toml`; there is no root `hugo.toml` in this repo — see the file-by-file breakdown below |
@@ -135,7 +171,7 @@ locally is configuration and the one supported theme-extension point:
 | `static/favicon.ico` | A real multi-size ICO overriding Congo's blank placeholder at the same path — see Icon Overrides below |
 | `content/_index.md` | Homepage frontmatter (title only). The homepage body comes from Congo's `profile` home layout: the site title plus `params.author.headline` (the tagline), then the recent-articles list |
 | `archetypes/default.md` | Frontmatter template for `hugo new`. Strips the `YYYY-MM-DD-` prefix off the filename into both `title:` and `slug:`, so a dated filename yields an undated title and URL |
-| `layouts/_partials/extend-footer.html` | Congo's supported footer extension point (called from the theme's `footer.html` via `templates.Exists`, so no config change enables it). Emits the build timestamp on the homepage only — `.IsHome`-guarded, because the hook fires inside `<footer>` on every page. See Build Timestamp below |
+| `layouts/_partials/extend-footer.html` | Congo's supported footer extension point (called from the theme's `footer.html` via `templates.Exists`, so no config change enables it). Emits the build timestamp on the homepage only — `.IsHome`-guarded, because the hook fires inside `<footer>` on every page; the label is the `build_generated` key in `i18n/<lang>.toml`. See Build Timestamp below |
 | `layouts/robots.txt` | Congo's supported robots.txt override point (module ships its own template at the same relative path). Emits the site's AI-crawler policy — see Robots.txt / AI-Crawler Policy below. Requires `enableRobotsTXT = true` in `hugo.toml` or Hugo never renders it |
 | `scripts/migrate-wordpress.py` | **HISTORICAL — do not re-run.** The one-time WordPress→Hugo migration, completed 2026-07-18. It emits WordPress-era conventions (explicit `slug:` fields, flat `static/images/` paths, excerpt-derived descriptions) that the site has since abandoned; re-running it would reintroduce them and overwrite hand-written descriptions. Kept for the record only |
 | `content/posts/YYYY/YYYY-MM-DD-<slug>/` | **Page bundles.** Posts that carry images are directories: `index.md` plus the image files alongside it, referenced bundle-relatively as `{{< figure src="<file>" >}}`. Posts without images stay as flat `content/posts/YYYY/YYYY-MM-DD-<slug>.md`. The year directory and the date prefix are both filing only — the URL comes from `slug:` (see Post filenames and URLs above). Post/page images live in bundles, not `static/` — the only thing in `static/` is `favicon.ico` (see Icon Overrides below) |
@@ -151,10 +187,12 @@ overridden by the theme's default.
 
 | File | Holds |
 | ------ | ------- |
-| `config/_default/hugo.toml` | Core Hugo settings: `baseURL`, `defaultContentLanguage`, `[taxonomies]` (`tag`/`category` — the URLs depend on these), `[pagination]` `pagerSize = 20`, `[outputs] home = ["HTML", "RSS", "JSON"]` (the search index, see Search below), `[privacy] [privacy.youtube] privacyEnhanced = true` (makes the built-in `{{< youtube >}}` shortcode, used only by `content/posts/2025/2025-04-05-superman-sneak-peek.md`, emit `youtube-nocookie.com` instead of `www.youtube.com`), `[permalinks.page]` (strips the `content/posts/YYYY/` filing directory back out of published post URLs — see *URL scheme* under Content Migration below for the durable warning), and the `[module]` block importing Congo. No explicit `mounts` — Congo's default mounts are used as-is (see Icon Overrides below for why) |
-| `config/_default/languages.en.toml` | `title = "The Aerie"`, `locale`/`label`/`direction`, `params.description`, `params.mainSections`, `params.author.headline` (the tagline), and `params.author.links` (the profile block's social icons — Instagram, Flickr, GitHub, RSS, see Social Links below) |
-| `config/_default/params.toml` | Congo's theme parameters: appearance, `enableSearch`, `[header]`, `[footer]`, `[homepage]`, `[article]`, `[list]`, `[taxonomy]` |
-| `config/_default/menus.en.toml` | The main menu. In a `menus.<lang>.toml` file the menu name is the **top-level** key, so entries are `[[main]]`, not `[[menu.main]]` as they would be in `hugo.toml` |
+| `config/_default/hugo.toml` | Core Hugo settings: `baseURL`, `defaultContentLanguage`, `[taxonomies]` (`tag`/`category` — the URLs depend on these), `[pagination]` `pagerSize = 20`, `[outputs] home = ["HTML", "RSS", "JSON"]` (the search index, see Search below), `[privacy] [privacy.youtube] privacyEnhanced = true` (makes the built-in `{{< youtube >}}` shortcode, used only by `content/posts/2025/2025-04-05-superman-sneak-peek.md`, emit `youtube-nocookie.com` instead of `www.youtube.com`), `[permalinks.page]` (strips the `content/posts/YYYY/` filing directory back out of published post URLs, in every language — see *URL scheme* under Content Migration below for the durable warning), `defaultContentLanguageInSubdir = false` (English stays at the root; flipping it moves every English URL), `hasCJKLanguage = true` (word count and summaries for `zh-hans`), and the `[module]` block importing Congo. No explicit `mounts` — Congo's default mounts are used as-is (see Icon Overrides below for why) |
+| `config/_default/languages.<lang>.toml` | One per language (`en`, `fr`, `de`, `es`, `zh-hans`; Hugo lowercases the key, so Chinese is `zh-hans` here, in the URL, and in `i18n/`, while Congo's own strings are in `zh-Hans.yaml` and are still picked up). Each holds `title = "The Aerie"` (the brand is never translated), `locale`/`label` (native name)/`direction`/`weight`, `params.description`, `params.mainSections`, and `params.author.headline` (the tagline). The social icons are **not** here — see `params.toml`. This directory is the source of truth for which languages exist: `make check-post-names` and `translate-post` read the filenames |
+| `config/_default/params.toml` | Congo's theme parameters: appearance, `enableSearch`, `[header]`, `[footer]`, `[homepage]`, `[article]`, `[list]`, `[taxonomy]`, and `[author]` `links` (the profile block's social icons, shared by every language — see Social Links below) |
+| `config/_default/menus.<lang>.toml` | The main menu, one file per language with translated names. In a `menus.<lang>.toml` file the menu name is the **top-level** key, so entries are `[[main]]`, not `[[menu.main]]` as they would be in `hugo.toml`. In the non-English files **About and Photography carry both `pageRef` and `url = "/about/"` / `"/photography/"`**: those pages have no translation, and a `pageRef` alone to a missing page renders as a dead `<a href>` with no build warning; with the `url` present Hugo falls back to the English page, and once an `about.<lang>.md` exists the `pageRef` takes over (verified in a build). The RSS entry points at the language's own feed (`/fr/index.xml`) |
+| `i18n/<lang>.toml` | Site-level UI strings Congo doesn't supply — currently just `build_generated`, the homepage footer's "Generated" label. Congo's own strings come from its bundled `i18n/` |
+| `content/_index.<lang>.md`, `content/{posts,tags,categories}/_index.<lang>.md` | Translated section titles only (the homepage title stays `The Aerie`). Never add `_index.<lang>.md` in a year directory — it promotes the directory to a section, same as `_index.md` |
 
 Three traps worth knowing:
 
@@ -229,10 +267,11 @@ built.
 
 ### Build Timestamp
 
-The homepage footer carries a `Generated <timestamp>` line, emitted by `layouts/_partials/extend-footer.html`. Congo
-calls that partial from its own `footer.html` via `templates.Exists "_partials/extend-footer.html"`, so the file's
-presence is the whole wiring — there is no parameter to set. The hook fires inside `<footer>` on *every* page, so the
-`.IsHome` guard in the partial is what keeps the stamp to the homepage.
+The homepage footer carries a `Generated <timestamp>` line (the word is translated per language via `i18n/<lang>.toml`),
+emitted by `layouts/_partials/extend-footer.html`. Congo calls that partial from its own `footer.html` via
+`templates.Exists "_partials/extend-footer.html"`, so the file's presence is the whole wiring — there is no parameter to
+set. The hook fires inside `<footer>` on *every* page, so the `.IsHome` guard in the partial is what keeps the stamp to
+the homepage.
 
 `now` is **build** time, not content time, so the line reads as "last deployed" — it only advances when a workflow run
 publishes. `.Site.LastChange` is the key to swap in if last-content-change is ever wanted instead.
@@ -257,7 +296,8 @@ setting Hugo emits no robots.txt at all, regardless of the template's presence. 
 `layouts/robots.txt`, not `static/robots.txt` and not `layouts/_default/`: that's the exact relative path Congo's own
 module uses for its default robots.txt, so a site-level file at that same path overrides it, the same override mechanism
 used elsewhere in this repo (see Icon Overrides). The sitemap line is templated as `{{ "sitemap.xml" | absURL }}` rather
-than hardcoded.
+than hardcoded. With several languages `/sitemap.xml` is a sitemap *index*, and the English sitemap moved to
+`/en/sitemap.xml`; the `Sitemap:` line still points at the index, which covers every language.
 
 **The policy blocks AI/LLM training crawlers but deliberately allows retrieval and AI-search crawlers** (`ChatGPT-User`,
 `Claude-User`, `Perplexity-User`, `OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`, and similar). Retrieval/search
@@ -285,13 +325,21 @@ would otherwise get silently reverted.
 
 ### Social Links
 
-The homepage profile block's row of social icons comes from `params.author.links` in `languages.en.toml` — an array of
-single-key tables keyed by icon name (`{ instagram = "..." }`, etc.), rendered by Congo's `author-links.html` partial.
-The icon key must match a filename under Congo's `assets/icons/` exactly, or the link silently renders nothing (no build
-error). That partial emits the URL verbatim (`{{ $url | safeURL }}`, no `relURL`/`absURL`), so a config value can't be
-made baseURL-subpath-aware the way template-authored hrefs elsewhere in this repo are — the RSS entry is therefore a
+The homepage profile block's row of social icons comes from `author.links` in `params.toml` — shared by every language,
+since Hugo deep-merges each language's `params.author.headline` over it (verified: all ten icons render on every
+language's homepage). Because it is shared, the RSS icon on every language's homepage points at the English feed; the
+per-language feeds are linked from each language's RSS menu entry. It is an array of single-key tables keyed by icon
+name (`{ instagram = "..." }`, etc.), rendered by Congo's `author-links.html` partial. The icon key must match a
+filename under Congo's `assets/icons/` exactly, or the link silently renders nothing (no build error). That partial
+emits the URL verbatim (`{{ $url | safeURL }}`, no `relURL`/`absURL`), so a config value can't be made
+baseURL-subpath-aware the way template-authored hrefs elsewhere in this repo are — the RSS entry is therefore a
 hardcoded absolute URL matching the current `baseURL` (`https://brosnahan.org/index.xml`), not a bare `/index.xml`
 (which would 404). Update it if `baseURL` ever changes again.
+
+**Pin-bump check.** A language file's `params` outranks the site-level `params.toml`, so the shared table works only
+while Congo's own bundled `config/_default/languages.en.toml` leaves `params.author.links` commented out (as in
+v2.14.0). If a future Congo release defines it there, English would silently get the theme's links while the other
+languages keep ours. After every `hugo mod get -u`, confirm the bundled file still has no live `[params.author]` links.
 
 ## Theme Management
 
@@ -406,10 +454,14 @@ Two independent mechanisms, and both are load-bearing enough to leave alone:
 
 - `content/ideas/_index.md` sets `cascade: draft: true`, so every page in the section is a draft regardless of its own
   frontmatter — and the production build (`hugo --gc --minify`, no `-D`) drops drafts.
-- `params.mainSections = ["posts"]` in `config/_default/languages.en.toml` keeps the section out of the homepage list,
-  the RSS feed, and Congo's article listings.
+- `params.mainSections = ["posts"]` in each `config/_default/languages.<lang>.toml` keeps the section out of the
+  homepage list, the RSS feed, and Congo's article listings.
 
 `make run-site` uses `-D`, so ideas *are* visible in local preview — that's the point.
+
+**The cascade is per language.** `cascade` in `content/ideas/_index.md` reaches only that language's pages. The Cowork
+job writes English only, but if an idea file ever gains a `.<lang>.md` sibling, that language needs its own
+`content/ideas/_index.<lang>.md` carrying the same `cascade: draft: true`, or the translation would publish.
 
 ### Promoting an idea to a post
 

@@ -852,3 +852,37 @@ per the fleet-wide convention.
   file while keeping other agents' native `AGENTS.md` discovery working unchanged.
 - `Makefile`'s `lint-markdown` target globs `'*.md'` at the repo root, so it covers `AGENTS.md` and the new `CLAUDE.md`
   stub automatically — no glob change needed.
+
+## 2026-12-04 — Multilingual scaffolding (fr, de, es, zh-hans)
+
+**Goal:** Let the owner translate posts by hand over time, without moving any English URL.
+
+**Done:**
+
+- Added `fr`, `de`, `es`, `zh-hans` language, menu, and section `_index` files, plus `i18n/<lang>.toml` for the
+  homepage "Generated" label. No translated post bodies are committed; `about.md` and `photography.md` are untranslated.
+- Moved the social links from `languages.en.toml` to `params.toml` so they are declared once.
+- `make check-post-names` accepts `<slug>.<lang>.md` / `index.<lang>.md` for configured languages only and rejects
+  orphan translations; new `make translate-post POST=… TO=…` scaffolds a draft sibling.
+- Verified against a baseline build: no pre-existing path was removed. New non-language paths are `/en/index.html`
+  (Hugo's redirect to the root) and `/en/sitemap.xml`; `/sitemap.xml` became a sitemap index covering all languages.
+
+**Decisions:**
+
+- English stays at the root (`defaultContentLanguageInSubdir = false`); translations keep the English slug and the
+  English tag/category names, so only the language prefix differs.
+- Congo already emits `hreflang` alternates, the footer language switcher, and sitemap alternates for translated pages,
+  so no `extend-head.html` was added. The switcher appears only on pages that have a translation.
+- The shared social-links table points its RSS icon at the English feed on every language; the per-language feeds are
+  the RSS menu entries. Duplicating the table five times to fix one icon was not worth it.
+- About and Photography menu entries carry both `pageRef` and `url` in the translated menus: a `pageRef` alone to a
+  missing page renders a dead `<a href>` with no warning; with both, Hugo uses the `url` until a translated page exists
+  and then the `pageRef` takes over (verified in a build).
+- The target-language variable is `TO`, not `LANG`: `LANG` is the locale environment variable, so it is never empty
+  and would leak into recipe shells.
+- All four languages stay enabled while thin; the owner accepted near-empty non-English sites in exchange for being
+  able to preview a translation the moment it exists. The alternative, `disabled = true` per language, drops the
+  language from the build and the switcher but also loses local preview of it.
+- `zh-hans` uses `locale = "zh-CN"`: Congo derives `og:locale` from it, and `zh-Hans` gives the invalid `zh_Hans`.
+  Congo's `zh-Hans.yaml` UI strings are chosen by the language key, so they are unaffected.
+- Reviewed against Hugo 0.166.0 (the CI pin) as well as the local 0.170.1; results in the session report.
