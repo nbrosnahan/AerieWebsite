@@ -1,8 +1,16 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help build-site run-site new-post check-post-names clean preflight lint-markdown lint-markdown-fix
+.PHONY: help build-site run-site new-post translate-post check-post-names clean preflight lint-markdown lint-markdown-fix
 
 MARKDOWNLINT_CONFIG := $(HOME)/.claude/.markdownlint-cli2.jsonc
+
+# The languages are whatever config/_default/languages.<lang>.toml files exist,
+# so adding a language is adding that file -- nothing here lists them. The
+# default language lives in the un-suffixed post file, so it is not a valid
+# translation suffix.
+DEFAULT_LANG := $(shell sed -n 's/^defaultContentLanguage[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' config/_default/hugo.toml)
+$(if $(DEFAULT_LANG),,$(error could not read defaultContentLanguage from config/_default/hugo.toml))
+TRANSLATION_LANGS := $(filter-out $(DEFAULT_LANG),$(patsubst config/_default/languages.%.toml,%,$(wildcard config/_default/languages.*.toml)))
 
 help: ## Print available targets with one-line descriptions
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -56,6 +64,52 @@ new-post: ## Create a new post from the archetype (TITLE=<slug> required)
 	@# without a date. `hugo new` creates the year directory on its own.
 	hugo new posts/$$(date +%Y)/$$(date +%F)-$(TITLE).md
 
+# A translation is a sibling file with the same slug: -- the URL keeps the
+# English slug, only the language prefix differs (/fr/posts/<slug>/). The
+# copy is forced to draft: true so an untranslated body can never publish by
+# accident; the translator flips it once the body is done. It fails closed:
+# a source without a leading --- frontmatter fence, or a copy that does not
+# end up with draft: true inside the frontmatter, is an error (the copy is
+# deleted), never a published English body under a translated URL.
+#
+# The target language is TO, not LANG: LANG is the locale environment
+# variable, so it is never empty and would leak into the recipe's shells.
+translate-post: ## Scaffold a post translation (POST=<English post path> TO=<code>)
+	@if [ -z "$(POST)" ] || [ -z "$(TO)" ]; then \
+		echo "Usage: make translate-post POST=<path-to-English-post> TO=<code>"; \
+		echo "  Example: make translate-post POST=content/posts/2025/2025-04-23-ai-2027.md TO=fr"; \
+		echo "  Languages: $(TRANSLATION_LANGS)"; \
+		exit 1; \
+	fi
+	@case " $(TRANSLATION_LANGS) " in \
+		*" $(TO) "*) ;; \
+		*) echo "ERROR: TO=$(TO) is not a configured translation language (one of: $(TRANSLATION_LANGS))" >&2; exit 1 ;; \
+	esac
+	@src="$(POST)"; src="$${src#./}"; \
+	if [ -d "$$src" ]; then src="$${src%/}/index.md"; fi; \
+	if [ ! -f "$$src" ]; then echo "ERROR: $$src does not exist" >&2; exit 1; fi; \
+	case "$$src" in \
+		content/posts/[0-9][0-9][0-9][0-9]/*) ;; \
+		*) echo "ERROR: $$src is not under content/posts/<YYYY>/" >&2; exit 1 ;; \
+	esac; \
+	stem=$$(basename "$${src%.md}"); \
+	case "$$stem" in \
+		*.*) echo "ERROR: $$src is already a translation; pass the English original" >&2; exit 1 ;; \
+	esac; \
+	if [ "$$(head -n 1 "$$src")" != "---" ]; then \
+		echo "ERROR: $$src does not start with a --- frontmatter fence" >&2; exit 1; \
+	fi; \
+	dst="$${src%.md}.$(TO).md"; \
+	if [ -e "$$dst" ]; then echo "ERROR: $$dst already exists" >&2; exit 1; fi; \
+	awk '/^---$$/ && n < 2 { n++; if (n == 2 && !d) print "draft: true"; print; next } \
+		n == 1 && /^draft:/ { print "draft: true"; d = 1; next } \
+		{ print }' "$$src" > "$$dst"; \
+	if ! sed -n '2,/^---$$/p' "$$dst" | grep -qx 'draft: true'; then \
+		rm -f "$$dst"; \
+		echo "ERROR: could not set draft: true in the copy of $$src (is its frontmatter closed?); nothing written" >&2; exit 1; \
+	fi; \
+	echo "Created $$dst (draft: true) -- translate title, description and body; keep slug and tags in English."
+
 # Guards the content/posts/<YYYY>/YYYY-MM-DD-<slug> layout. It needs
 # guarding because nothing else catches a violation: `hugo new
 # posts/<year>/<name>.md` with an undated name or a mismatched year
@@ -75,18 +129,38 @@ new-post: ## Create a new post from the archetype (TITLE=<slug> required)
 # would generate /posts/<year>/ archive pages and make Congo's list.html
 # render .Pages as year links instead of posts -- so this is checked
 # explicitly, not left to fall out of the other rules.
+#
+# Translations sit beside the English original as YYYY-MM-DD-<slug>.<lang>.md
+# (flat) or index.<lang>.md (inside a bundle). <lang> must be a language with
+# a config/_default/languages.<lang>.toml file. A typo like .fe.md has to fail
+# because Hugo does not: it reads "ai-2027.fe" as part of the name, so the
+# file builds as an extra *English* post that publishes at the same
+# /posts/<slug>/ as the original (verified: the English page count goes up by
+# one). Likewise a translation with no English sibling would publish at
+# /<lang>/posts/<slug>/ with nothing to link back to. That is also why a dot
+# in a post filename is only allowed before a language suffix. _index.<lang>.md
+# stays forbidden in year directories for the same reason as _index.md.
 check-post-names: ## Verify every post lives at content/posts/<YYYY>/YYYY-MM-DD-<slug>, with no _index.md in a year dir
 	@status=0; \
+	is_lang() { for l in $(TRANSLATION_LANGS); do [ "$$1" = "$$l" ] && return 0; done; return 1; }; \
 	bad_top=$$(find content/posts -mindepth 1 -maxdepth 1 \
 		! -name '_index.md' \
+		! -name '_index.*.md' \
 		! -name '[0-9][0-9][0-9][0-9]' \
 		! -name '.*' \
 		-print); \
 	if [ -n "$$bad_top" ]; then \
-		echo "ERROR: content/posts/ may only contain _index.md and YYYY year directories:" >&2; \
+		echo "ERROR: content/posts/ may only contain _index.md, _index.<lang>.md and YYYY year directories:" >&2; \
 		echo "$$bad_top" | sed 's/^/  /' >&2; \
 		status=1; \
 	fi; \
+	for idx in $$(find content/posts -mindepth 1 -maxdepth 1 -name '_index.*.md' -print); do \
+		lang=$$(basename "$$idx" .md); lang=$${lang#_index.}; \
+		if ! is_lang "$$lang"; then \
+			echo "ERROR: $$idx has unknown language suffix '$$lang' (configured: $(TRANSLATION_LANGS))" >&2; \
+			status=1; \
+		fi; \
+	done; \
 	for yeardir in content/posts/[0-9][0-9][0-9][0-9]; do \
 		[ -d "$$yeardir" ] || continue; \
 		year=$$(basename "$$yeardir"); \
@@ -94,7 +168,11 @@ check-post-names: ## Verify every post lives at content/posts/<YYYY>/YYYY-MM-DD-
 			echo "ERROR: $$yeardir/_index.md is forbidden -- an _index.md inside a year directory promotes it to a real Hugo section, generating /posts/$$year/ archive pages and making Congo's list.html render year links instead of posts." >&2; \
 			status=1; \
 		fi; \
-		for entry in $$(find "$$yeardir" -mindepth 1 -maxdepth 1 ! -name '_index.md' ! -name '.*' -print); do \
+		for idx in $$(find "$$yeardir" -mindepth 1 -maxdepth 1 -name '_index.*.md' -print); do \
+			echo "ERROR: $$idx is forbidden -- like _index.md, it promotes the year directory to a real Hugo section (in that language)." >&2; \
+			status=1; \
+		done; \
+		for entry in $$(find "$$yeardir" -mindepth 1 -maxdepth 1 ! -name '_index.md' ! -name '_index.*.md' ! -name '.*' -print); do \
 			name=$$(basename "$$entry"); \
 			case "$$name" in \
 				[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*) \
@@ -107,11 +185,46 @@ check-post-names: ## Verify every post lives at content/posts/<YYYY>/YYYY-MM-DD-
 					echo "ERROR: $$entry does not match YYYY-MM-DD-<slug>" >&2; \
 					status=1 ;; \
 			esac; \
+			if [ -d "$$entry" ]; then \
+				case "$$name" in \
+					*.*) \
+						echo "ERROR: $$entry has a dot in its name; a dot in a post filename is only allowed before a language suffix (<slug>.<lang>.md)" >&2; \
+						status=1 ;; \
+				esac; \
+				for tr in $$(find "$$entry" -mindepth 1 -maxdepth 1 -name 'index.*.md' -print); do \
+					lang=$$(basename "$$tr" .md); lang=$${lang#index.}; \
+					if ! is_lang "$$lang"; then \
+						echo "ERROR: $$tr has unknown language suffix '$$lang' (configured: $(TRANSLATION_LANGS))" >&2; \
+						status=1; \
+					elif [ ! -f "$$entry/index.md" ]; then \
+						echo "ERROR: $$tr is a translation with no English $$entry/index.md" >&2; \
+						status=1; \
+					fi; \
+				done; \
+			else \
+				case "$$name" in \
+					*.*.md) \
+						stem=$${name%.md}; lang=$${stem##*.}; base=$${stem%.*}; \
+						case "$$base" in \
+							*.*) \
+								echo "ERROR: $$entry has a dot in its slug; a dot in a post filename is only allowed before a language suffix (<slug>.<lang>.md)" >&2; \
+								status=1 ;; \
+						esac; \
+						if ! is_lang "$$lang"; then \
+							echo "ERROR: $$entry has unknown language suffix '$$lang' (configured: $(TRANSLATION_LANGS)); a dot in a post filename is only allowed before a language suffix" >&2; \
+							status=1; \
+						elif [ ! -f "$$yeardir/$$base.md" ]; then \
+							echo "ERROR: $$entry is a translation with no English $$yeardir/$$base.md" >&2; \
+							status=1; \
+						fi ;; \
+				esac; \
+			fi; \
 		done; \
 	done; \
 	if [ "$$status" -ne 0 ]; then \
 		echo "" >&2; \
 		echo "Create posts with: make new-post TITLE=<slug>" >&2; \
+		echo "Create translations with: make translate-post POST=<English post path> TO=<lang>" >&2; \
 		exit 1; \
 	fi
 	@echo "Post filenames OK."
