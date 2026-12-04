@@ -852,3 +852,14 @@ per the fleet-wide convention.
   file while keeping other agents' native `AGENTS.md` discovery working unchanged.
 - `Makefile`'s `lint-markdown` target globs `'*.md'` at the repo root, so it covers `AGENTS.md` and the new `CLAUDE.md`
   stub automatically — no glob change needed.
+
+## 2026-12-04 — Bump CI Hugo to 0.171.0
+
+**Goal:** Re-match the CI Hugo pin to this machine's Homebrew Hugo, which had moved to 0.171.0 while CI stayed on
+0.166.0.
+
+**Done:**
+
+- `HUGO_VERSION` in `.github/workflows/deploy.yml` set to `0.171.0`; the release publishes both assets the install step
+  fetches (`hugo_extended_0.171.0_linux-amd64.deb`, `hugo_0.171.0_checksums.txt`).
+- `AGENTS.md`'s Hugo version note updated to match.
