@@ -1,0 +1,15 @@
+# See languages.en.toml for why title lives here and not in hugo.toml. The
+# brand stays untranslated in every language. Social links are shared from
+# params.toml, not repeated per language.
+locale = "fr-FR"
+label = "Français"
+direction = "ltr"
+title = "The Aerie"
+weight = 2
+
+[params]
+  description = "Un blog personnel depuis San Francisco : vélo, transports en commun et défense du logement, projets personnels et photos de la ville et d'ailleurs."
+  mainSections = ["posts"]
+
+  [params.author]
+    headline = "Les escaliers, c'est une FONCTIONNALITÉ"

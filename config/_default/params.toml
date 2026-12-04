@@ -73,3 +73,55 @@ enableSearch = true
 
 [taxonomy]
   showTermCount = true
+
+# Shared by every language (the per-language files only set author.headline;
+# Hugo deep-merges them over this table). Rendered by Congo's author-links.html
+# partial in the homepage profile block. Each entry is a single-key table keyed
+# by an icon name; the key must match a filename under the theme's assets/icons/
+# (verified against v2.14.0: email.svg, instagram.svg, bluesky.svg,
+# threads.svg, flickr.svg, github.svg, linkedin.svg, rss.svg, strava.svg,
+# goodreads.svg exist) or the link silently renders nothing.
+#
+# author-links.html emits `{{ $url | safeURL }}` verbatim -- it does not
+# pass the value through relURL/absURL, so a config string can't be made
+# baseURL-subpath-aware the way template-authored hrefs elsewhere in this
+# repo are (see the "Fix URL generation for GitHub Pages project subpath"
+# commit). The RSS href is therefore hardcoded to the custom-domain
+# absolute URL rather than a bare "/index.xml", which would 404 there.
+# Update this if baseURL ever changes again. Being shared, it points at the
+# English feed on every language's homepage; the per-language feeds are
+# reachable from each language's RSS menu entry.
+[author]
+  # A forwarding alias, not a personal address, so it can be rotated if it
+  # ever starts attracting spam.
+  [[author.links]]
+    email = "mailto:hello@brosnahan.org"
+
+  [[author.links]]
+    instagram = "https://www.instagram.com/gophixit/"
+
+  [[author.links]]
+    bluesky = "https://bsky.app/profile/gophixit.bsky.social"
+
+  [[author.links]]
+    threads = "https://www.threads.com/@gophixit"
+
+  [[author.links]]
+    flickr = "https://flickr.com/photos/gophixit/"
+
+  [[author.links]]
+    github = "https://github.com/nbrosnahan"
+
+  [[author.links]]
+    linkedin = "https://www.linkedin.com/in/nbrosnahan/"
+
+  [[author.links]]
+    rss = "https://brosnahan.org/index.xml"
+
+  [[author.links]]
+    strava = "https://www.strava.com/athletes/163364"
+
+  # Restores the Goodreads "Books" widget the WordPress sidebar carried,
+  # which was lost in the migration to Congo.
+  [[author.links]]
+    goodreads = "https://www.goodreads.com/user/show/44690683-nick-brosnahan"

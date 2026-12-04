@@ -1,0 +1,21 @@
+# See languages.en.toml for why title lives here and not in hugo.toml. The
+# brand stays untranslated in every language. Social links are shared from
+# params.toml, not repeated per language.
+#
+# Hugo lowercases language keys, so the key (and the /zh-hans/ URL prefix)
+# is zh-hans even though Congo's own i18n file is named zh-Hans.yaml; Hugo
+# picks the strings by that key, not by `locale`. `locale` is zh-CN rather
+# than zh-Hans because Congo derives og:locale from it, and zh-Hans yields the
+# invalid og:locale "zh_Hans" while zh-CN yields zh_CN.
+locale = "zh-CN"
+label = "简体中文"
+direction = "ltr"
+title = "The Aerie"
+weight = 5
+
+[params]
+  description = "来自旧金山的个人博客：骑行、公共交通与住房倡导、个人项目，以及这座城市及更远地方的照片。"
+  mainSections = ["posts"]
+
+  [params.author]
+    headline = "楼梯是一项「功能」"
