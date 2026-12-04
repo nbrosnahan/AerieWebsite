@@ -853,6 +853,17 @@ per the fleet-wide convention.
 - `Makefile`'s `lint-markdown` target globs `'*.md'` at the repo root, so it covers `AGENTS.md` and the new `CLAUDE.md`
   stub automatically — no glob change needed.
 
+## 2026-12-04 — Bump CI Hugo to 0.171.0
+
+**Goal:** Re-match the CI Hugo pin to this machine's Homebrew Hugo, which had moved to 0.171.0 while CI stayed on
+0.166.0.
+
+**Done:**
+
+- `HUGO_VERSION` in `.github/workflows/deploy.yml` set to `0.171.0`; the release publishes both assets the install step
+  fetches (`hugo_extended_0.171.0_linux-amd64.deb`, `hugo_0.171.0_checksums.txt`).
+- `AGENTS.md`'s Hugo version note updated to match.
+
 ## 2026-12-04 — Multilingual scaffolding (fr, de, es, zh-hans)
 
 **Goal:** Let the owner translate posts by hand over time, without moving any English URL.
@@ -885,4 +896,5 @@ per the fleet-wide convention.
   language from the build and the switcher but also loses local preview of it.
 - `zh-hans` uses `locale = "zh-CN"`: Congo derives `og:locale` from it, and `zh-Hans` gives the invalid `zh_Hans`.
   Congo's `zh-Hans.yaml` UI strings are chosen by the language key, so they are unaffected.
-- Reviewed against Hugo 0.166.0 (the CI pin) as well as the local 0.170.1; results in the session report.
+- Reviewed against Hugo 0.166.0 (the CI pin at the time) and 0.170.1, then rebuilt on 0.171.0 after merging the CI
+  bump from `main`.
