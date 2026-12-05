@@ -9,6 +9,15 @@ baseURL = "https://brosnahan.org/"
 
 defaultContentLanguage = "en"
 
+# English stays at the root (/posts/<slug>/); every other language is served
+# under its own prefix (/fr/posts/<slug>/). This is Hugo's default, stated
+# explicitly because flipping it would move every English URL.
+defaultContentLanguageInSubdir = false
+
+# Makes Hugo's word count, reading time, and summary splitting treat CJK text
+# (zh-Hans) correctly instead of counting a whole sentence as one word.
+hasCJKLanguage = true
+
 # Enables Hugo's built-in robots.txt generation, rendered from
 # layouts/robots.txt (overriding Congo's own template at that same path;
 # see the file for what it adds beyond Congo's default).

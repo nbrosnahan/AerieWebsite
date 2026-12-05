@@ -1,0 +1,35 @@
+# See menus.en.toml for the file format. Names are translated; the URLs are
+# not, because section paths stay English: Hugo derives them from the content
+# directory names (posts, tags, ...).
+#
+# About and Photography have no translations yet, so the pageRef alone would
+# find no page in this language and render a dead <a href>. The url is the
+# fallback to the English page (verified: Hugo uses it when the pageRef
+# doesn't resolve); once a translation exists the pageRef takes over.
+
+[[main]]
+  name = "文章"
+  pageRef = "posts"
+  weight = 10
+
+[[main]]
+  name = "关于"
+  pageRef = "about"
+  url = "/about/"
+  weight = 20
+
+[[main]]
+  name = "摄影"
+  pageRef = "photography"
+  url = "/photography/"
+  weight = 30
+
+[[main]]
+  name = "标签"
+  pageRef = "tags"
+  weight = 40
+
+[[main]]
+  name = "RSS"
+  url = "/zh-hans/index.xml"
+  weight = 50
